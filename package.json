@@ -1,0 +1,14 @@
+{
+  "name": "excel-to-testiny",
+  "version": "1.0.0",
+  "scripts": {
+    "create": "tsx output.ts"
+  },
+  "dependencies": {
+    "node-fetch": "^3.3.2"
+  },
+  "devDependencies": {
+    "tsx": "^4.19.2",
+    "typescript": "^5.8.3"
+  }
+}

@@ -122,6 +122,6 @@ const rows: Row[] = [
   },
 ];
 
-(async () => {
-  await createFromRows(rows, 198);
-})();
+// (async () => {
+//   await createFromRows(rows, 198);
+// })();
