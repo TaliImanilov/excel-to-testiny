@@ -1,8 +1,11 @@
-import fetch from "node-fetch";
-import { parseStepString } from "./parse-step";
-//only mashsh atom left OMGGGGGGG 
+//only mashsh atom left OMGGGGGGG
 const BASE_URL = "https://app.testiny.io/api/v1";
-const API_KEY = process.env.TESTINY_API_KEY ?? "";
+let apiKey = process.env.TESTINY_API_KEY ?? "";
+
+// Overrides the API key at runtime (used when the key is supplied from the web UI).
+export function setApiKey(key: string): void {
+  apiKey = key;
+}
 
 // ─── Interfaces ───────────────────────────────────────────────────────────────
 
@@ -29,6 +32,33 @@ export interface TestCase {
   steps?: Step[];
   options?: TestCaseOptions;
 }
+
+// The building-block actions the web UI can assign to each case.
+export type ActionId =
+  | "folderTop"
+  | "folderSub"
+  | "folderSubAct"
+  | "folderForTC"
+  | "newTCtitle"
+  | "newTCaction"
+  | "stepAction"
+  | "stepExpected"
+  | "stepBoth";
+
+// Maps a case key (T / A / E / TA / TE / AE / TAE) to an ordered list of actions.
+export type Mapping = Record<string, ActionId[]>;
+
+// The default mapping — mirrors the behavior previously hard-coded in the switch.
+export const DEFAULT_MAPPING: Mapping = {
+  T: ["folderTop"],
+  A: ["stepAction"],
+  E: ["stepExpected"],
+  TA: ["newTCtitle", "stepAction"],
+  TE: ["folderSub", "newTCtitle", "stepExpected"],
+  AE: ["stepBoth"],
+  TAE: ["newTCtitle", "stepBoth"],
+  "": [],
+};
 
 // ─── Private helpers ──────────────────────────────────────────────────────────
 
@@ -67,17 +97,17 @@ function buildSlateSteps(steps: Step[]): string {
 }
 
 async function request<T>(path: string, method: "GET" | "POST", body?: unknown): Promise<T> {
-  if (!API_KEY) throw new Error("TESTINY_API_KEY environment variable is not set");
+  if (!apiKey) throw new Error("Testiny API key is not set");
   const response = await fetch(`${BASE_URL}/${path}`, {
     method,
-    headers: { "Content-Type": "application/json", "X-Api-Key": API_KEY },
+    headers: { "Content-Type": "application/json", "X-Api-Key": apiKey },
     body: body ? JSON.stringify(body) : undefined,
   });
   if (!response.ok) throw new Error(`Testiny API error ${response.status}: ${await response.text()}`);
   return response.json() as Promise<T>;
 }
 
-async function createFolder(title: string, parentFolderId?: number): Promise<number> {
+export async function createFolder(title: string, parentFolderId?: number): Promise<number> {
   const folder = await request<{ id: number }>("testcase-folder", "POST", {
     title,
     project_id: 1,
@@ -111,7 +141,7 @@ function mergeCases(cases: TestCase[]): TestCase[] {
 
 // ─── Public exports ───────────────────────────────────────────────────────────
 
-export async function createFromRows(rows: Row[], defaultFolderId?: number) {
+export async function createFromRows(rows: Row[], defaultFolderId?: number, mapping: Mapping = DEFAULT_MAPPING) {
   let topFolderId: number | undefined = defaultFolderId;
   let currentFolderId: number | undefined = defaultFolderId;
   let currentFolderName = "";
@@ -169,67 +199,29 @@ export async function createFromRows(rows: Row[], defaultFolderId?: number) {
     });
   }
 
+  // Executes a single mapped action against the current row.
+  async function execAction(id: ActionId, row: Row) {
+    switch (id) {
+      case "folderTop": await newFolder(row.title!, "top"); break;
+      case "folderSub": await newFolder(row.title!, "sub"); break;
+      case "folderSubAct": await newFolder(row.action!, "sub"); break;
+      case "folderForTC": currentFolderId = await createFolderForTestCase(row.title!); break;
+      case "newTCtitle": await startNewEmptyTestCase(row.title!, currentFolderId, row.precondition ?? undefined); break;
+      case "newTCaction": await startNewEmptyTestCase(row.action!, currentFolderId, row.precondition ?? undefined); break;
+      case "stepAction": appendStep(row.action, null); break;
+      case "stepExpected": appendStep(null, row.expectedResult); break;
+      case "stepBoth": appendStep(row.action, row.expectedResult); break;
+    }
+  }
+
   for (const row of rows) {
     const hasTitle = !!(row.title?.trim());
     const hasAction = !!(row.action?.trim());
     const hasExpected = !!(row.expectedResult?.trim());
+    const key = `${hasTitle ? "T" : ""}${hasAction ? "A" : ""}${hasExpected ? "E" : ""}`;
 
-    switch (`${hasTitle ? "T" : ""}${hasAction ? "A" : ""}${hasExpected ? "E" : ""}`) {
-      // Title only → new top-level folder
-      case "T":
-        //await newFolder(row.title!, "top");
-        await startNewEmptyTestCase(row.title!, currentFolderId, row.precondition ?? undefined);
-
-        break;
-
-      // Action only → new sub-folder under the current top folder
-      case "A":
-        //await newFolder(row.action!, "sub");
-        //appendStep(row.action, null);
-        //await startNewEmptyTestCase(row.action!, currentFolderId, row.precondition ?? undefined);
-        appendStep(row.action, null);
-        break;
-
-      // Title + Action → new top-level folder, then a sub-folder inside it
-      case "TA":
-        //await newFolder(row.title!, "top");
-        await startNewEmptyTestCase(row.title!, currentFolderId, row.precondition ?? undefined);
-        //await newFolder(row.action!, "sub");
-        appendStep(row.action, null);
-        break;
-
-      // Title + Action + Expected → new folder for this test case, then start the test case inside it, then add the first step
-      case "TAE": {
-        //const testCaseFolderId = await createFolderForTestCase(row.title!);
-        //await startNewEmptyTestCase(row.title!, testCaseFolderId, row.precondition ?? undefined);
-        //await newFolder(row.title!, "top");
-        await startNewEmptyTestCase(row.title!, currentFolderId, row.precondition ?? undefined);
-        //const opa = parseStepString(row.action!, row.expectedResult!);
-        appendStep(row.action, row.expectedResult);
-        break;
-      }
-
-      // Action + Expected → start a new test case in the current folder, then add the first step
-      case "AE":
-        //await startNewEmptyTestCase(row.action!, currentFolderId, row.precondition ?? undefined);
-        //appendStep(row.action, row.expectedResult);
-        //const opa = parseStepString(row.action!, row.expectedResult!);
-        appendStep(row.action, row.expectedResult);
-        break;
-
-
-      // Expected only → append an expected-result step to the pending test case
-      case "E":
-        appendStep(null, row.expectedResult);
-        break;
-
-      case "TE": {
-        await newFolder(row.title!, "sub");
-        await startNewEmptyTestCase(row.title!, currentFolderId, row.precondition ?? undefined);
-        appendStep(null, row.expectedResult);
-        break;
-      }
-
+    for (const id of mapping[key] ?? []) {
+      await execAction(id, row);
     }
   }
 

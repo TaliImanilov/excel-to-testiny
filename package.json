@@ -2,12 +2,17 @@
   "name": "excel-to-testiny",
   "version": "1.0.0",
   "scripts": {
-    "create": "tsx output.ts"
-  },
-  "dependencies": {
-    "node-fetch": "^3.3.2"
+    "create": "tsx output.ts",
+    "bundle": "node build.mjs",
+    "serve": "npm run bundle && node dist/server.cjs",
+    "build:exe": "npm run bundle && node set-icon.mjs && pkg dist/server.cjs --targets node18-win-x64 --output dist/ExcelToTestiny.exe"
   },
   "devDependencies": {
+    "esbuild": "^0.28.1",
+    "pkg": "^5.8.1",
+    "png-to-ico": "^3.0.2",
+    "rcedit": "^5.0.2",
+    "resedit-cli": "^3.1.0",
     "tsx": "^4.19.2",
     "typescript": "^5.8.3"
   }

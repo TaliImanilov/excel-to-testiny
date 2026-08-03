@@ -1,0 +1,830 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Excel → Testiny</title>
+<!--FAVICON-->
+<!--LOGOCSS-->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  /* Light theme (default) */
+  :root {
+    --bg: #f6f7f9;
+    --panel: #ffffff;
+    --border: #e3e6ea;
+    --text: #1f2430;
+    --muted: #6b7280;
+    --accent: #076D90;
+    --accent-soft: #e1eef3;
+    --green: #207146;
+    --green-soft: #e2efe8;
+    --code-bg: #1e2230;
+    --code-text: #e6e9f0;
+    --chip: #eef1f5;
+    --danger: #d64545;
+  }
+  /* Dark theme variables (reused for system preference and manual toggle) */
+  :root[data-theme="dark"] {
+    --bg: #14171f;
+    --panel: #1c2029;
+    --border: #2c313d;
+    --text: #e6e9f0;
+    --muted: #9aa2b1;
+    --accent: #076D90;
+    --accent-soft: #0e3a49;
+    --green: #3a9c67;
+    --green-soft: #12352a;
+    --code-bg: #0e1017;
+    --code-text: #e6e9f0;
+    --chip: #262b36;
+    --danger: #e06666;
+  }
+  /* Follow the OS setting only when the user hasn't chosen a theme manually. */
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme]) {
+      --bg: #14171f;
+      --panel: #1c2029;
+      --border: #2c313d;
+      --text: #e6e9f0;
+      --muted: #9aa2b1;
+      --accent: #076D90;
+      --accent-soft: #0e3a49;
+      --green: #3a9c67;
+      --green-soft: #12352a;
+      --code-bg: #0e1017;
+      --code-text: #e6e9f0;
+      --chip: #262b36;
+      --danger: #e06666;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, "Arial Hebrew", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+  }
+  header {
+    padding: 20px 24px;
+    border-bottom: 1px solid var(--border);
+    background: var(--panel);
+  }
+  header { position: relative; }
+  header h1 { margin: 0 0 4px; font-size: 20px; }
+  header p { margin: 0; color: var(--muted); font-size: 13px; }
+  #stop-server {
+    position: absolute; left: 24px; top: 18px;
+    font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer;
+    border: 1px solid var(--danger); background: var(--danger); color: #fff;
+    padding: 6px 12px; border-radius: 7px;
+  }
+  #stop-server:hover { filter: brightness(1.08); }
+  #theme-toggle {
+    position: absolute; left: 130px; top: 18px;
+    font-size: 15px; line-height: 1; cursor: pointer;
+    border: 1px solid var(--border); background: var(--panel); color: var(--text);
+    padding: 6px 10px; border-radius: 7px;
+  }
+  #theme-toggle:hover { border-color: var(--accent); }
+  #stop-server:disabled { opacity: .5; cursor: default; }
+  header code { direction: ltr; unicode-bidi: bidi-override; display: inline-block; }
+  .layout {
+    display: grid;
+    grid-template-columns: 460px 1fr;
+    gap: 20px;
+    padding: 20px 24px;
+    align-items: start;
+  }
+  @media (max-width: 980px) { .layout { grid-template-columns: 1fr; } }
+  .cases { display: flex; flex-direction: column; gap: 14px; }
+  .case {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 16px;
+  }
+  .case-head { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; }
+  .case-code {
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    font-weight: 700;
+    background: var(--accent-soft);
+    color: var(--accent);
+    padding: 2px 9px;
+    border-radius: 6px;
+    font-size: 13px;
+    direction: ltr;
+  }
+  .case-desc { color: var(--muted); font-size: 12.5px; }
+  .flags { margin-inline-start: auto; display: flex; gap: 5px; direction: ltr; }
+  .flag {
+    font-size: 10px; font-weight: 700; letter-spacing: .5px;
+    padding: 2px 6px; border-radius: 4px; background: var(--chip); color: var(--muted);
+  }
+  .flag.on { background: var(--accent); color: #fff; }
+  .steps { list-style: none; margin: 10px 0 8px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+  .step {
+    display: flex; align-items: center; gap: 8px;
+    background: var(--chip); border-radius: 7px; padding: 6px 10px 6px 8px;
+    font-size: 13px;
+  }
+  .step .label { flex: 1; font-size: 12.5px; }
+  .step button {
+    border: none; background: transparent; color: var(--muted);
+    cursor: pointer; font-size: 14px; padding: 2px 5px; border-radius: 4px; line-height: 1;
+  }
+  .step button:hover { background: rgba(128,128,128,.2); color: var(--text); }
+  .step button.rm:hover { color: var(--danger); }
+  .empty-hint { font-size: 12px; color: var(--muted); font-style: italic; margin: 8px 0; }
+  .add-row { display: flex; gap: 8px; margin-top: 8px; }
+  select, button.add {
+    font: inherit; font-size: 13px;
+    border: 1px solid var(--border); border-radius: 7px;
+    background: var(--panel); color: var(--text); padding: 7px 9px;
+  }
+  select { flex: 1; }
+  button.add {
+    cursor: pointer; background: var(--accent); color: #fff; border-color: var(--accent);
+    font-weight: 600; white-space: nowrap;
+  }
+  button.add:hover { filter: brightness(1.07); }
+  .output { position: sticky; top: 20px; }
+  .output-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+  .output-head h2 { margin: 0; font-size: 15px; }
+  .copy-btn {
+    margin-inline-start: auto; font: inherit; font-size: 13px; font-weight: 600;
+    cursor: pointer; border: 1px solid var(--accent); background: var(--accent);
+    color: #fff; padding: 6px 12px; border-radius: 7px;
+  }
+  .copy-btn:hover { filter: brightness(1.07); }
+  pre {
+    margin: 0; background: var(--code-bg); color: var(--code-text);
+    padding: 16px; border-radius: 10px; overflow: auto; max-height: 74vh;
+    font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12px; line-height: 1.6;
+    direction: ltr; text-align: left;
+  }
+  .toolbar { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
+  .toolbar button {
+    font: inherit; font-size: 12.5px; cursor: pointer;
+    border: 1px solid var(--border); background: var(--panel); color: var(--text);
+    padding: 6px 11px; border-radius: 7px;
+  }
+  .toolbar button:hover { border-color: var(--accent); color: var(--accent); }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 8px; font-size: 12px; color: var(--muted); }
+  .legend b { color: var(--text); }
+  .file-label {
+    display: inline-flex; align-items: center; gap: 6px;
+    font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer;
+    border: 1px solid var(--green); background: var(--green-soft); color: var(--green);
+    padding: 6px 12px; border-radius: 7px;
+  }
+  .file-label:hover { filter: brightness(0.97); }
+  .file-label input { display: none; }
+  .preview-wrap { padding: 0 24px 28px; }
+  .preview-card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px;
+  }
+  .preview-card h2 { margin: 0 0 4px; font-size: 15px; }
+  .preview-meta { color: var(--muted); font-size: 12.5px; margin-bottom: 12px; }
+  table.preview { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  table.preview th, table.preview td {
+    text-align: start; padding: 7px 9px; border-bottom: 1px solid var(--border); vertical-align: top;
+  }
+  table.preview th { color: var(--muted); font-weight: 600; font-size: 11.5px; white-space: nowrap; }
+  table.preview td.num { color: var(--muted); direction: ltr; text-align: center; width: 34px; }
+  table.preview .rowflags { direction: ltr; display: flex; gap: 3px; }
+  table.preview .rowflags .flag { font-size: 9px; padding: 1px 5px; }
+  .case-tag {
+    font-family: ui-monospace, Menlo, monospace; direction: ltr;
+    background: var(--accent-soft); color: var(--accent);
+    padding: 1px 7px; border-radius: 5px; font-size: 11px; font-weight: 700;
+  }
+  .gen-steps { display: flex; flex-direction: column; gap: 3px; }
+  .gen-steps span { font-size: 11.5px; color: var(--muted); }
+  .cell-text { max-width: 260px; }
+  .muted-empty { color: var(--muted); font-style: italic; }
+  .run-bar {
+    display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+    margin: 4px 0 14px; padding: 12px; border: 1px solid var(--border);
+    border-radius: 9px; background: var(--bg);
+  }
+  .run-bar label { font-size: 12.5px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+  .run-bar input {
+    font: inherit; font-size: 13px; width: 160px;
+    border: 1px solid var(--border); border-radius: 7px;
+    background: var(--panel); color: var(--text); padding: 6px 9px;
+  }
+  .key-wrap { position: relative; display: inline-flex; }
+  .key-wrap input { width: 240px; padding-inline-start: 30px; }
+  #toggle-key {
+    position: absolute; inset-inline-start: 2px; top: 50%; transform: translateY(-50%);
+    border: none; background: transparent; cursor: pointer; font-size: 14px;
+    padding: 2px 5px; opacity: .65;
+  }
+  #toggle-key:hover { opacity: 1; }
+  .run-bar label.remember { flex-direction: row; gap: 5px; }
+  .run-bar label.remember input { width: auto; }
+  #run-btn {
+    font: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer;
+    border: none; background: #1f9d55; color: #fff; padding: 9px 16px; border-radius: 8px;
+  }
+  #run-btn:hover { filter: brightness(1.06); }
+  #run-btn:disabled { opacity: .55; cursor: default; }
+  .run-status { font-size: 13px; font-weight: 600; }
+  .run-status.ok { color: #1f9d55; }
+  .run-status.err { color: var(--danger); }
+  .run-status.busy { color: var(--accent); }
+  .run-progress {
+    margin: 0 0 10px; height: 14px; border-radius: 8px; overflow: hidden;
+    background: var(--chip); direction: ltr;
+  }
+  .run-progress-fill {
+    height: 100%; width: 0%;
+    background: linear-gradient(90deg, #207146, #076D90);
+    border-radius: 8px;
+    transition: width .25s ease;
+  }
+  nav.tabs {
+    display: flex; gap: 4px; padding: 0 24px;
+    background: var(--panel); border-bottom: 1px solid var(--border);
+  }
+  nav.tabs button {
+    font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
+    border: none; background: transparent; color: var(--muted);
+    padding: 13px 18px; border-bottom: 2px solid transparent; margin-bottom: -1px;
+  }
+  nav.tabs button:hover { color: var(--text); }
+  nav.tabs button.active { color: var(--accent); border-bottom-color: var(--accent); }
+  .tab-panel[hidden] { display: none; }
+  .topbar { position: sticky; top: 0; z-index: 50; background: var(--panel); }
+  .run-file-bar { padding: 20px 24px 0; }
+  #dropzone {
+    border: 2px dashed var(--border); border-radius: 12px;
+    padding: 40px 24px; text-align: center; cursor: pointer;
+    background: var(--panel); color: var(--muted); transition: border-color .15s, background .15s;
+  }
+  #dropzone:hover, #dropzone:focus-visible { border-color: var(--green); outline: none; }
+  #dropzone.dragover { border-color: var(--green); background: var(--green-soft); color: var(--text); }
+  #dropzone .dz-icon { font-size: 34px; margin-bottom: 8px; }
+  #dropzone .dz-title { font-size: 16px; font-weight: 700; color: var(--text); }
+  #dropzone .dz-sub { font-size: 13px; margin-top: 4px; }
+  #dropzone input { display: none; }
+  #panel-switch { min-height: 78vh; }
+  /* Logo layer: fixed to the left half of the area BELOW the sticky top bar,
+     centered within it. Only rendered while the Switch tab is visible. */
+  #panel-switch::before {
+    content: "";
+    position: fixed;
+    left: 0;
+    top: var(--topbar-h, 150px);
+    bottom: 0;
+    width: 50vw;
+    z-index: -1;
+    background-image: var(--logo-bg, none);
+    background-repeat: no-repeat;
+    background-position: center center;
+    background-size: min(400px, 36vw);
+    pointer-events: none;
+  }
+  .switch-body { padding: 20px 24px; max-width: 720px; }
+  .switch-note {
+    margin: 0 0 14px; padding: 10px 12px; font-size: 12.5px; color: var(--muted);
+    background: var(--accent-soft); border-radius: 8px;
+  }
+</style>
+</head>
+<body>
+<div class="topbar">
+<header>
+  <button id="stop-server" title="עצירת השרת המקומי">■ עצור שרת</button>
+  <button id="theme-toggle" title="מצב כהה / בהיר" aria-label="החלפת מצב תצוגה">🌙</button>
+  <h1>Excel → Testiny</h1>
+  <div class="legend">
+    <span><b>T</b> = קטגוריה</span>
+    <span><b>A</b> = תרחיש</span>
+    <span><b>E</b> = התנהגות רצויה</span>
+  </div>
+</header>
+
+<nav class="tabs">
+  <button class="tab active" data-tab="run">טעינת קובץ והרצה</button>
+  <button class="tab" data-tab="switch">בונה הגדרות Switch</button>
+</nav>
+</div>
+
+<!-- ═══ Tab 1: Switch config builder ═══ -->
+<section class="tab-panel" id="panel-switch" hidden>
+  <div class="switch-body">
+    <p class="switch-note">ההגדרות כאן קובעות איך כל שורה מהקובץ נטענת ל-Testiny. שינויים נשמרים אוטומטית ומשפיעים על הכפתור "צור מקרי בדיקה" בלשונית הקודמת.</p>
+    <div class="toolbar">
+      <button id="preset-current">טען מיפוי נוכחי</button>
+      <button id="reset-all">נקה הכל</button>
+    </div>
+    <div class="cases" id="cases"></div>
+  </div>
+</section>
+
+<!-- ═══ Tab 2: Load file & run ═══ -->
+<section class="tab-panel" id="panel-run">
+  <div class="run-file-bar">
+    <div id="dropzone" tabindex="0" role="button">
+      <div class="dz-icon">📄⬇️</div>
+      <div class="dz-title">גררו לכאן קובץ אקסל / CSV</div>
+      <div class="dz-sub">או לחצו לבחירת קובץ מהמחשב</div>
+      <input type="file" id="file-input" accept=".xlsx,.xls,.csv">
+    </div>
+    <label class="file-label" id="reload-file" style="display:none">📄 טען קובץ אחר
+      <input type="file" id="file-input-2" accept=".xlsx,.xls,.csv">
+    </label>
+  </div>
+
+  <div class="preview-wrap" id="preview-wrap" style="display:none">
+  <div class="preview-card">
+    <h2>תצוגת קלט מהקובץ</h2>
+    <div class="preview-meta" id="preview-meta"></div>
+    <div class="run-bar">
+      <label>מפתח API של Testiny:
+        <span class="key-wrap">
+          <input type="password" id="api-key" placeholder="הדביקו את המפתח כאן" autocomplete="off">
+          <button type="button" id="toggle-key" title="הצג/הסתר">👁</button>
+        </span>
+      </label>
+      <label class="remember">
+        <input type="checkbox" id="remember-key"> זכור בדפדפן
+      </label>
+      <label>תיקיית אב (folder id):
+        <input type="number" id="folder-id" placeholder="ריק = שורש הפרויקט" min="1" value="463">
+      </label>
+      <label>שם התיקייה שתיווצר:
+        <input type="text" id="new-folder-name" placeholder="ברירת מחדל: שם הקובץ">
+      </label>
+      <button id="run-btn">▶ צור מקרי בדיקה ב-Testiny</button>
+      <span class="run-status" id="run-status"></span>
+    </div>
+    <div class="run-progress" id="run-progress" style="display:none">
+      <div class="run-progress-fill" id="run-progress-fill"></div>
+    </div>
+    <div style="overflow:auto">
+      <table class="preview">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>קטגוריה</th>
+            <th>תרחיש</th>
+            <th>התנהגות רצויה</th>
+            <th>שילוב</th>
+            <th>case</th>
+            <th>פעולות שיתבצעו</th>
+          </tr>
+        </thead>
+        <tbody id="preview-body"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+</section>
+
+<script>
+// The 7 meaningful cases. Key = flag string (T=קטגוריה, A=תרחיש, E=התנהגות רצויה).
+const CASES = [
+  { key: "T",   desc: "קטגוריה בלבד" },
+  { key: "A",   desc: "תרחיש בלבד" },
+  { key: "E",   desc: "התנהגות רצויה בלבד" },
+  { key: "TA",  desc: "קטגוריה + תרחיש" },
+  { key: "TE",  desc: "קטגוריה + התנהגות רצויה" },
+  { key: "AE",  desc: "תרחיש + התנהגות רצויה" },
+  { key: "TAE", desc: "קטגוריה + תרחיש + התנהגות רצויה" },
+];
+
+// Available action building blocks. `code` is the emitted TS line.
+const ACTIONS = [
+  { id: "folderTop",     label: "תיקייה עליונה חדשה (קטגוריה)",           code: 'await newFolder(row.title!, "top");' },
+  { id: "folderSub",     label: "תת-תיקייה חדשה (קטגוריה)",               code: 'await newFolder(row.title!, "sub");' },
+  { id: "folderSubAct",  label: "תת-תיקייה חדשה (תרחיש)",                 code: 'await newFolder(row.action!, "sub");' },
+  { id: "folderForTC",   label: "תיקייה ייעודית למקרה הבדיקה",            code: 'const tcFolderId = await createFolderForTestCase(row.title!);' },
+  { id: "newTCtitle",    label: "פתיחת מקרה בדיקה חדש (קטגוריה)",          code: 'await startNewEmptyTestCase(row.title!, currentFolderId, row.precondition ?? undefined);' },
+  { id: "newTCaction",   label: "פתיחת מקרה בדיקה חדש (תרחיש)",            code: 'await startNewEmptyTestCase(row.action!, currentFolderId, row.precondition ?? undefined);' },
+  { id: "stepAction",    label: "הוספת שלב — תרחיש בלבד",                 code: 'appendStep(row.action, null);' },
+  { id: "stepExpected",  label: "הוספת שלב — התנהגות רצויה בלבד",         code: 'appendStep(null, row.expectedResult);' },
+  { id: "stepBoth",      label: "הוספת שלב — תרחיש + התנהגות רצויה",       code: 'appendStep(row.action, row.expectedResult);' },
+];
+
+// The mapping currently active in testiny-api.ts (the uncommented lines).
+const CURRENT = {
+  T:   ["folderTop"],
+  A:   ["stepAction"],
+  E:   ["stepExpected"],
+  TA:  ["newTCtitle", "stepAction"],
+  TE:  ["folderSub", "newTCtitle", "stepExpected"],
+  AE:  ["stepBoth"],
+  TAE: ["newTCtitle", "stepBoth"],
+};
+
+// state: key -> array of action ids
+let state = {};
+CASES.forEach(c => state[c.key] = []);
+
+const actionById = id => ACTIONS.find(a => a.id === id);
+
+function render() {
+  const container = document.getElementById("cases");
+  container.innerHTML = "";
+  for (const c of CASES) {
+    const flags = ["T", "A", "E"].map(f =>
+      `<span class="flag ${c.key.includes(f) ? "on" : ""}">${f}</span>`).join("");
+
+    const stepsHtml = state[c.key].length
+      ? `<ul class="steps">${state[c.key].map((id, i) => {
+          const a = actionById(id);
+          return `<li class="step">
+            <button data-k="${c.key}" data-i="${i}" data-dir="-1" ${i === 0 ? "disabled style=opacity:.3" : ""}>▲</button>
+            <button data-k="${c.key}" data-i="${i}" data-dir="1" ${i === state[c.key].length - 1 ? "disabled style=opacity:.3" : ""}>▼</button>
+            <span class="label">${a ? a.label : id}</span>
+            <button class="rm" data-rm="${c.key}" data-i="${i}">✕</button>
+          </li>`;
+        }).join("")}</ul>`
+      : `<div class="empty-hint">אין פעולות — המקרה הזה לא עושה כלום.</div>`;
+
+    const options = ACTIONS.map(a => `<option value="${a.id}">${a.label}</option>`).join("");
+
+    container.insertAdjacentHTML("beforeend", `
+      <div class="case">
+        <div class="case-head">
+          <span class="case-code">case "${c.key}"</span>
+          <span class="case-desc">${c.desc}</span>
+          <span class="flags">${flags}</span>
+        </div>
+        ${stepsHtml}
+        <div class="add-row">
+          <select id="sel-${c.key}">${options}</select>
+          <button class="add" data-add="${c.key}">+ הוסף</button>
+        </div>
+      </div>`);
+  }
+  renderPreview();
+}
+
+document.addEventListener("click", e => {
+  const t = e.target;
+  if (t.dataset.add !== undefined) {
+    const k = t.dataset.add;
+    const sel = document.getElementById("sel-" + k);
+    state[k].push(sel.value);
+    render();
+  } else if (t.dataset.rm !== undefined) {
+    state[t.dataset.rm].splice(+t.dataset.i, 1);
+    render();
+  } else if (t.dataset.dir !== undefined) {
+    const k = t.dataset.k, i = +t.dataset.i, dir = +t.dataset.dir;
+    const arr = state[k];
+    const j = i + dir;
+    if (j >= 0 && j < arr.length) { [arr[i], arr[j]] = [arr[j], arr[i]]; render(); }
+  }
+});
+
+document.getElementById("preset-current").onclick = () => {
+  state = {};
+  CASES.forEach(c => state[c.key] = [...(CURRENT[c.key] || [])]);
+  render();
+};
+document.getElementById("reset-all").onclick = () => {
+  CASES.forEach(c => state[c.key] = []);
+  render();
+};
+
+// ─── File input → parse rows → preview ────────────────────────────────────
+let parsedRows = [];   // [{ title, action, expected }]
+let parsedName = "";
+
+// Minimal CSV parser: handles quoted fields, embedded commas, "" escapes, CRLF.
+function parseCSV(text) {
+  const rows = [];
+  let row = [], field = "", inQuotes = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') { field += '"'; i++; }
+        else inQuotes = false;
+      } else field += ch;
+    } else {
+      if (ch === '"') inQuotes = true;
+      else if (ch === ",") { row.push(field); field = ""; }
+      else if (ch === "\n") { row.push(field); rows.push(row); row = []; field = ""; }
+      else if (ch === "\r") { /* skip */ }
+      else field += ch;
+    }
+  }
+  if (field.length || row.length) { row.push(field); rows.push(row); }
+  return rows;
+}
+
+// Given a matrix of cells, locate the header row and the 3 relevant columns,
+// then extract data rows into {title, action, expected}.
+function rowsFromMatrix(matrix) {
+  const norm = s => (s ?? "").toString().trim();
+  let headerIdx = -1, cCat = -1, cAct = -1, cExp = -1;
+  for (let r = 0; r < matrix.length; r++) {
+    const cells = matrix[r].map(norm);
+    const catI = cells.findIndex(c => c === "קטגוריה");
+    if (catI !== -1) {
+      headerIdx = r;
+      cCat = catI;
+      cAct = cells.findIndex(c => c === "תרחיש");
+      cExp = cells.findIndex(c => c.startsWith("התנהגות רצויה"));
+      break;
+    }
+  }
+  // Fallback: assume first three non-empty leading columns are cat/act/exp.
+  if (headerIdx === -1) { cCat = 0; cAct = 1; cExp = 2; headerIdx = -1; }
+
+  const out = [];
+  for (let r = headerIdx + 1; r < matrix.length; r++) {
+    const cells = matrix[r].map(norm);
+    const title = cCat >= 0 ? cells[cCat] || "" : "";
+    const action = cAct >= 0 ? cells[cAct] || "" : "";
+    const expected = cExp >= 0 ? cells[cExp] || "" : "";
+    if (!title && !action && !expected) continue; // skip fully empty rows
+    out.push({ title, action, expected });
+  }
+  return out;
+}
+
+function caseKeyFor(row) {
+  const T = !!(row.title && row.title.trim());
+  const A = !!(row.action && row.action.trim());
+  const E = !!(row.expected && row.expected.trim());
+  return `${T ? "T" : ""}${A ? "A" : ""}${E ? "E" : ""}`;
+}
+
+function renderPreview() {
+  const wrap = document.getElementById("preview-wrap");
+  const dz = document.getElementById("dropzone");
+  const reload = document.getElementById("reload-file");
+  if (!parsedRows.length) {
+    wrap.style.display = "none";
+    if (dz) dz.style.display = "";          // show the big dropzone when nothing is loaded
+    if (reload) reload.style.display = "none";
+    return;
+  }
+  wrap.style.display = "block";
+  if (dz) dz.style.display = "none";        // once loaded, swap to the compact reload button
+  if (reload) reload.style.display = "inline-flex";
+
+  const counts = {};
+  const body = document.getElementById("preview-body");
+  body.innerHTML = parsedRows.map((row, i) => {
+    const key = caseKeyFor(row);
+    counts[key] = (counts[key] || 0) + 1;
+    const flags = ["T", "A", "E"].map(f =>
+      `<span class="flag ${key.includes(f) ? "on" : ""}">${f}</span>`).join("");
+    const acts = key === "" ? [] : (state[key] || []);
+    const actsHtml = acts.length
+      ? `<div class="gen-steps">${acts.map(id => `<span>• ${escapeHtml(actionById(id)?.label || id)}</span>`).join("")}</div>`
+      : `<span class="muted-empty">${key === "" ? "שורה ריקה" : "אין פעולות"}</span>`;
+    const cell = t => t ? escapeHtml(t) : `<span class="muted-empty">—</span>`;
+    return `<tr>
+      <td class="num">${i + 1}</td>
+      <td class="cell-text">${cell(row.title)}</td>
+      <td class="cell-text">${cell(row.action)}</td>
+      <td class="cell-text">${cell(row.expected)}</td>
+      <td><span class="rowflags">${flags}</span></td>
+      <td><span class="case-tag">${key || "∅"}</span></td>
+      <td>${actsHtml}</td>
+    </tr>`;
+  }).join("");
+
+  const summary = Object.entries(counts).sort()
+    .map(([k, n]) => `${k || "∅"}: ${n}`).join("  ·  ");
+  document.getElementById("preview-meta").textContent =
+    `${parsedName} — ${parsedRows.length} שורות   (${summary})`;
+}
+
+function escapeHtml(s) {
+  return s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+}
+
+function handleFile(file) {
+  if (!file) return;
+  if (!/\.(xlsx|xls|csv)$/i.test(file.name)) {
+    alert("סוג קובץ לא נתמך. יש לטעון קובץ .xlsx, .xls או .csv");
+    return;
+  }
+  parsedName = file.name;
+  const reader = new FileReader();
+  const isCsv = /\.csv$/i.test(file.name);
+  reader.onload = ev => {
+    try {
+      let matrix;
+      if (isCsv) {
+        matrix = parseCSV(ev.target.result);
+      } else {
+        if (typeof XLSX === "undefined") {
+          alert("קריאת קבצי אקסל דורשת חיבור לאינטרנט (טעינת ספריית XLSX). שמרו כ-CSV או התחברו לרשת.");
+          return;
+        }
+        const wb = XLSX.read(ev.target.result, { type: "array" });
+        const sheet = wb.Sheets[wb.SheetNames[0]];
+        matrix = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: "" });
+      }
+      parsedRows = rowsFromMatrix(matrix);
+      if (!parsedRows.length) alert("לא נמצאו שורות. ודאו שיש כותרות: קטגוריה / תרחיש / התנהגות רצויה.");
+      // Default the new-folder name to the file name (without extension).
+      document.getElementById("new-folder-name").value = parsedName.replace(/\.[^.]+$/, "");
+      renderPreview();
+    } catch (err) {
+      alert("שגיאה בקריאת הקובץ: " + err.message);
+    }
+  };
+  if (isCsv) reader.readAsText(file, "utf-8");
+  else reader.readAsArrayBuffer(file);
+}
+
+const dropzone = document.getElementById("dropzone");
+// Both file pickers (the dropzone one and the "load another file" one) feed handleFile.
+document.getElementById("file-input").addEventListener("change", e => handleFile(e.target.files[0]));
+document.getElementById("file-input-2").addEventListener("change", e => handleFile(e.target.files[0]));
+
+// Click / keyboard on the dropzone opens the file picker.
+dropzone.addEventListener("click", () => document.getElementById("file-input").click());
+dropzone.addEventListener("keydown", e => {
+  if (e.key === "Enter" || e.key === " ") { e.preventDefault(); document.getElementById("file-input").click(); }
+});
+
+// Drag & drop.
+["dragenter", "dragover"].forEach(evt =>
+  dropzone.addEventListener(evt, e => { e.preventDefault(); dropzone.classList.add("dragover"); }));
+["dragleave", "dragend"].forEach(evt =>
+  dropzone.addEventListener(evt, e => { e.preventDefault(); dropzone.classList.remove("dragover"); }));
+dropzone.addEventListener("drop", e => {
+  e.preventDefault();
+  dropzone.classList.remove("dragover");
+  const file = e.dataTransfer.files && e.dataTransfer.files[0];
+  handleFile(file);
+});
+
+// Don't let a file dropped elsewhere on the page make the browser navigate to it.
+["dragover", "drop"].forEach(evt =>
+  window.addEventListener(evt, e => { e.preventDefault(); }, false));
+
+// ─── API key: load saved, toggle visibility, persist on change ────────────
+const apiKeyInput = document.getElementById("api-key");
+const rememberBox = document.getElementById("remember-key");
+const savedKey = localStorage.getItem("testinyApiKey");
+if (savedKey) { apiKeyInput.value = savedKey; rememberBox.checked = true; }
+
+document.getElementById("toggle-key").addEventListener("click", () => {
+  apiKeyInput.type = apiKeyInput.type === "password" ? "text" : "password";
+});
+function persistKey() {
+  if (rememberBox.checked) localStorage.setItem("testinyApiKey", apiKeyInput.value.trim());
+  else localStorage.removeItem("testinyApiKey");
+}
+apiKeyInput.addEventListener("input", persistKey);
+rememberBox.addEventListener("change", persistKey);
+
+// ─── Run to Testiny (via the local server) ────────────────────────────────
+document.getElementById("run-btn").addEventListener("click", async () => {
+  const statusEl = document.getElementById("run-status");
+  const progressBar = document.getElementById("run-progress");
+  const fill = document.getElementById("run-progress-fill");
+  const btn = document.getElementById("run-btn");
+
+  if (location.protocol === "file:") {
+    statusEl.className = "run-status err";
+    statusEl.textContent = "יש להריץ דרך השרת: npm run serve, ואז לפתוח http://localhost:5173";
+    return;
+  }
+  if (!parsedRows.length) {
+    statusEl.className = "run-status err";
+    statusEl.textContent = "טענו קודם קובץ עם שורות.";
+    return;
+  }
+  const apiKey = apiKeyInput.value.trim();
+  if (!apiKey) {
+    statusEl.className = "run-status err";
+    statusEl.textContent = "הזינו מפתח API של Testiny.";
+    apiKeyInput.focus();
+    return;
+  }
+  const folderNameForConfirm = document.getElementById("new-folder-name").value.trim()
+    || parsedName.replace(/\.[^.]+$/, "");
+  if (!confirm(`ליצור מקרי בדיקה ב-Testiny מתוך ${parsedRows.length} שורות, בתוך תיקייה חדשה בשם "${folderNameForConfirm}"? הפעולה יוצרת תוכן אמיתי במערכת.`)) return;
+
+  const folderIdRaw = document.getElementById("folder-id").value.trim();
+  const newFolderName = document.getElementById("new-folder-name").value.trim()
+    || parsedName.replace(/\.[^.]+$/, "");
+  const payload = {
+    rows: parsedRows,
+    mapping: state,
+    folderId: folderIdRaw ? Number(folderIdRaw) : null,
+    newFolderName,
+    apiKey,
+  };
+
+  btn.disabled = true;
+  statusEl.className = "run-status busy";
+  statusEl.textContent = "יוצר מקרי בדיקה…";
+
+  // Animated progress bar. The run returns all at once, so we ease toward ~92%
+  // while waiting, then snap to 100% on completion.
+  progressBar.style.display = "block";
+  fill.style.width = "0%";
+  let pct = 0;
+  const timer = setInterval(() => {
+    pct += Math.max(0.6, (92 - pct) * 0.05);
+    if (pct > 92) pct = 92;
+    fill.style.width = pct + "%";
+  }, 120);
+
+  try {
+    const resp = await fetch("/api/run", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = await resp.json();
+    clearInterval(timer);
+    if (data.ok) {
+      fill.style.width = "100%";
+      statusEl.className = "run-status ok";
+      statusEl.textContent = `✓ הסתיים — נוצרו מקרי בדיקה מתוך ${data.rowCount} שורות בתיקייה "${folderNameForConfirm}".`;
+      // Keep the completed bar visible on screen.
+    } else {
+      progressBar.style.display = "none";
+      statusEl.className = "run-status err";
+      statusEl.textContent = "שגיאה: " + (data.error || "לא ידוע");
+    }
+  } catch (err) {
+    clearInterval(timer);
+    progressBar.style.display = "none";
+    statusEl.className = "run-status err";
+    statusEl.textContent = "כשל בחיבור לשרת: " + err.message;
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+// ─── Stop the local server ────────────────────────────────────────────────
+document.getElementById("stop-server").addEventListener("click", async () => {
+  if (location.protocol === "file:") {
+    alert("הדף נפתח כקובץ מקומי, לא דרך השרת — אין שרת לעצור.");
+    return;
+  }
+  if (!confirm("לעצור את השרת המקומי? הדף יפסיק לעבוד עד שתריצו שוב npm run serve.")) return;
+  const btn = document.getElementById("stop-server");
+  btn.disabled = true;
+  try {
+    await fetch("/api/shutdown", { method: "POST" });
+  } catch (e) { /* the server dies mid-response — expected */ }
+  document.body.innerHTML =
+    '<div style="padding:40px;text-align:center;font-size:16px;color:var(--muted);line-height:1.9">' +
+    'הכלי נסגר. אפשר לסגור את החלון הזה.<br>' +
+    'כדי להשתמש שוב — לחיצה כפולה על הקובץ <code>ExcelToTestiny</code>.</div>';
+});
+
+// ─── Dark / light theme toggle ─────────────────────────────────────────────
+const themeToggle = document.getElementById("theme-toggle");
+function currentTheme() {
+  const explicit = document.documentElement.getAttribute("data-theme");
+  if (explicit) return explicit;
+  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
+function applyTheme(theme) {
+  document.documentElement.setAttribute("data-theme", theme);
+  localStorage.setItem("theme", theme);
+  themeToggle.textContent = theme === "dark" ? "☀️" : "🌙"; // icon = mode you'd switch TO
+}
+const savedTheme = localStorage.getItem("theme");
+if (savedTheme) applyTheme(savedTheme);
+else themeToggle.textContent = currentTheme() === "dark" ? "☀️" : "🌙";
+themeToggle.addEventListener("click", () => {
+  applyTheme(currentTheme() === "dark" ? "light" : "dark");
+});
+
+// ─── Keep the logo layer sized to the area below the sticky top bar ─────────
+function setTopbarHeight() {
+  const bar = document.querySelector(".topbar");
+  if (bar) document.documentElement.style.setProperty("--topbar-h", bar.offsetHeight + "px");
+}
+setTopbarHeight();
+window.addEventListener("resize", setTopbarHeight);
+
+// ─── Tab switching ────────────────────────────────────────────────────────
+document.querySelectorAll("nav.tabs button").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll("nav.tabs button").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    document.getElementById("panel-switch").hidden = btn.dataset.tab !== "switch";
+    document.getElementById("panel-run").hidden = btn.dataset.tab !== "run";
+  });
+});
+
+// start with the current mapping loaded
+state = {};
+CASES.forEach(c => state[c.key] = [...(CURRENT[c.key] || [])]);
+render();
+</script>
+</body>
+</html>
